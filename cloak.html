@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloak — reversible PII/PHI redaction for LLM prompts</title>
+<style>
+  :root{--bg:#f5f8f7;--card:#fff;--line:#e2e9e7;--ink:#0f1e1b;--muted:#5f6f6b;--ink2:#173029;
+        --brand:#0d7d63;--brand2:#0a6250;--ok:#0f9d58;--warn:#c47f17;--bad:#d64545;--info:#0d7d63;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:linear-gradient(120deg,#08302a,#0d7d63);color:#fff;padding:22px 24px}
+  .hbar{max-width:1020px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+  .brand{font-weight:800;font-size:21px}.brand span{color:#8fe3cf}
+  .htag{font-size:13px;color:#cfeee6}
+  .hero{max-width:1020px;margin:12px auto 0;color:#e2f4ef;font-size:15px;line-height:1.55}
+  .hero code{background:rgba(255,255,255,.16);color:#fff}
+  .wrap{max-width:1020px;margin:0 auto;padding:20px 18px 64px}
+  .explain{background:#e6f4f0;border:1px solid #cfe8e1;border-left:4px solid var(--info);color:#0b3b31;font-size:13.5px;line-height:1.5;border-radius:10px;padding:11px 14px;margin:14px 0}
+  .explain b{color:#08302a}
+  .flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0 4px;font-size:12.5px;color:var(--muted);font-weight:600}
+  .flow .b{background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 10px;color:var(--ink2)}
+  .flow .arw{color:var(--brand);font-weight:800}
+  .scen{margin:16px 0 6px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;font-size:13px;cursor:pointer;color:var(--ink2);font-weight:600}
+  .chip:hover{border-color:var(--brand);color:var(--brand)}
+  .fld{margin-top:12px}
+  .fld label{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .fld .sub{font-size:11.5px;color:var(--muted);font-weight:500;text-transform:none;letter-spacing:0;margin-top:2px}
+  textarea{width:100%;min-height:120px;margin-top:6px;padding:11px 13px;border:1px solid var(--line);border-radius:10px;font-size:14px;font-family:inherit;line-height:1.55;resize:vertical;background:#fff}
+  button.run{margin-top:14px;background:var(--brand);color:#fff;border:0;border-radius:10px;padding:12px 22px;font-size:15px;font-weight:700;cursor:pointer}
+  button.run:hover{background:var(--brand2)}
+  .out{display:none;margin-top:22px}
+  .banner{padding:12px 15px;border-radius:11px;background:#e7f6ee;border:1px solid #bfe6cf;color:#0c6b3f;font-size:14px;font-weight:600;margin-bottom:16px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .col{border:1px solid var(--line);border-radius:12px;background:#fff;padding:13px 15px}
+  .col h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink2)}
+  .masked{background:#0f2b25;color:#d6f0e8;border-radius:9px;padding:12px 13px;font-size:13.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+  .masked .tok{background:#12604e;color:#8fe3cf;border-radius:5px;padding:0 5px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+  .tok2{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--brand);font-weight:700}
+  .ty{font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:6px;background:#e6f4f0;color:var(--brand);text-transform:uppercase}
+  .val{color:var(--ink2)}
+  .none{font-size:13px;color:var(--muted)}
+  .rt{margin-top:14px;border:1px dashed var(--line);border-radius:10px;padding:11px 13px;background:#fafcfb;font-size:13.5px;line-height:1.55}
+  .rt .lab{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
+  .rt .ok{color:var(--ok);font-weight:700}
+  .foot{margin-top:28px;font-size:12px;color:var(--muted);text-align:center;line-height:1.7}
+  code{background:#e6f0ed;padding:1px 6px;border-radius:5px;font-size:12px}
+  @media(max-width:760px){.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hbar">
+    <div class="brand">Cl<span>oak</span></div>
+    <div class="htag">Reversible PII / PHI redaction for LLM prompts</div>
+  </div>
+  <p class="hero">A healthcare or legal AI can't send raw personal data — patient names, SSNs, medical-record numbers, DOBs, card numbers — to a third-party model without a HIPAA / GDPR problem. Cloak sits in front of the model: it <b>redacts</b> every identifier into a stable token like <code>[SSN_1]</code>, so the model never sees raw PII, then <b>rehydrates</b> its response by swapping the real values back in. Same value → same token, so the model keeps the relationships it needs to reason.</p>
+</header>
+
+<div class="wrap">
+  <div class="explain"><b>This runs for real.</b> Deterministic, high-precision detection (credit cards are Luhn-checked; MRNs and names use surrounding context; overlaps resolved by priority) — no LLM, no network. The same engine (<code>cloak.js</code>) ships with a passing test suite (<code>node test.js</code>, 23 assertions), including a round-trip guarantee: <code>rehydrate(redact(x)) === x</code>.</div>
+
+  <div class="flow">
+    <span class="b">Your app</span><span class="arw">→</span><span class="b">Cloak redacts</span><span class="arw">→</span><span class="b">Third-party LLM (sees only tokens)</span><span class="arw">→</span><span class="b">Cloak rehydrates</span><span class="arw">→</span><span class="b">Your app</span>
+  </div>
+
+  <div class="scen">Try an intake note (loads into the box)</div>
+  <div class="chips" id="chips"></div>
+
+  <div class="fld">
+    <label>Prompt going to the model <span class="sub">raw text from a voice-intake transcript or a medical/legal record</span></label>
+    <textarea id="input"></textarea>
+  </div>
+  <button class="run" onclick="runCloak()">Redact for the model</button>
+
+  <div class="out" id="out">
+    <div class="banner" id="banner"></div>
+    <div class="cols">
+      <div class="col">
+        <h4>What the LLM actually receives</h4>
+        <div class="masked" id="masked"></div>
+      </div>
+      <div class="col">
+        <h4>Reversible map (kept on your side)</h4>
+        <div id="mapBox"></div>
+      </div>
+    </div>
+    <div class="rt">
+      <div class="lab">Then the model replies referencing tokens — Cloak restores it before your app sees it</div>
+      <div id="round"></div>
+    </div>
+  </div>
+
+  <p class="foot">
+    Cloak · deterministic, reversible PII/PHI redaction for LLM prompts. A tokenization proxy so raw identifiers never reach a third-party model — every value mapped, every response rehydrated.<br>
+    Built by Daksh Patel · AI engineer — RAG, evaluation, agentic systems &amp; reliability · github.com/DaxDS · ai-portfolio-xi-lilac.vercel.app
+  </p>
+</div>
+
+<script>
+/*
+ * Cloak — a reversible PII / PHI redaction proxy for LLM prompts.
+ *
+ * A healthcare or legal AI product can't send raw personal data — patient
+ * names, SSNs, medical-record numbers, phone numbers, emails, dates of birth,
+ * card numbers — to a third-party model (OpenAI/Anthropic) without a compliance
+ * problem (HIPAA, GDPR, SOC 2). But it still needs the model's help.
+ *
+ * Cloak sits between your app and the model:
+ *
+ *   1. REDACT   — find PII/PHI in the prompt and replace each value with a
+ *                 stable placeholder token, e.g. [SSN_1], [PATIENT_NAME_1].
+ *                 Same value -> same token, so the model keeps the relationships
+ *                 it needs to reason. You keep a reversible map.
+ *   2. (send the masked prompt to the model — it never sees raw PII)
+ *   3. REHYDRATE — swap the real values back into the model's response using the
+ *                 map, so your app gets a normal, complete answer.
+ *
+ * Detection is deterministic and high-precision (credit cards are Luhn-checked;
+ * MRNs and names use surrounding context). Overlapping matches are resolved by
+ * priority so nothing is double-masked. No LLM, no network.
+ *
+ * Guarantee: rehydrate(redact(text).masked, map) === text.
+ *
+ * Works in Node (module.exports) and the browser (window.Cloak).
+ */
+(function (root) {
+  "use strict";
+
+  function luhnValid(digits) {
+    var sum = 0, alt = false;
+    if (digits.length < 13 || digits.length > 19) return false;
+    for (var i = digits.length - 1; i >= 0; i--) {
+      var d = digits.charCodeAt(i) - 48;
+      if (d < 0 || d > 9) return false;
+      if (alt) { d *= 2; if (d > 9) d -= 9; }
+      sum += d; alt = !alt;
+    }
+    return sum % 10 === 0;
+  }
+
+  // Detectors, highest priority first. `token` is the placeholder prefix.
+  // Each detector yields {start, end, value}. `filter` can reject a candidate.
+  var DETECTORS = [
+    { type: "EMAIL", token: "EMAIL",
+      re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
+    { type: "SSN", token: "SSN",
+      re: /\b\d{3}-\d{2}-\d{4}\b/g },
+    { type: "CREDIT_CARD", token: "CARD",
+      re: /\b(?:\d[ -]?){13,19}\b/g,
+      filter: function (m) { return luhnValid(m.replace(/[ -]/g, "")); } },
+    { type: "MRN", token: "MRN",
+      re: /(?<=\b(?:MRN|medical record (?:number|no\.?))\s*[:#]?\s*)\d{4,10}\b/gi },
+    { type: "PHONE", token: "PHONE",
+      re: /(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g },
+    { type: "DOB", token: "DOB",
+      re: /\b(?:\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2})\b/g },
+    { type: "IP", token: "IP",
+      re: /\b(?:\d{1,3}\.){3}\d{1,3}\b/g },
+    // person names — lowest priority so they don't eat parts of other matches
+    { type: "PERSON_NAME", token: "NAME",
+      re: /\b(?:Mr|Mrs|Ms|Dr|Prof)\.?\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?/g },
+    { type: "PERSON_NAME", token: "NAME",
+      re: /(?<=\b(?:[Pp]atient|[Cc]laimant|[Cc]lient|[Ii]nsured|[Nn]ame|[Mm]ember)\s*[:#-]?\s+)[A-Z][a-z]+\s+[A-Z][a-z]+/g }
+  ];
+
+  function collectMatches(text, extraNames) {
+    var matches = [];
+    DETECTORS.forEach(function (d, priority) {
+      var re = new RegExp(d.re.source, d.re.flags);
+      var m;
+      while ((m = re.exec(text)) !== null) {
+        var value = m[0];
+        if (m.index === re.lastIndex) re.lastIndex++; // guard zero-width
+        if (d.filter && !d.filter(value)) continue;
+        matches.push({ start: m.index, end: m.index + value.length, value: value, type: d.type, token: d.token, priority: priority });
+      }
+    });
+    // caller-supplied exact names (e.g. from structured intake data)
+    (extraNames || []).forEach(function (name) {
+      if (!name) return;
+      var idx = 0;
+      var hay = text, needle = String(name);
+      while ((idx = hay.indexOf(needle, idx)) !== -1) {
+        matches.push({ start: idx, end: idx + needle.length, value: needle, type: "PERSON_NAME", token: "NAME", priority: 99 });
+        idx += needle.length;
+      }
+    });
+    return matches;
+  }
+
+  // keep the longest / highest-priority non-overlapping set
+  function resolveOverlaps(matches) {
+    matches.sort(function (a, b) {
+      if (a.start !== b.start) return a.start - b.start;
+      var la = a.end - a.start, lb = b.end - b.start;
+      if (la !== lb) return lb - la;         // longer first
+      return a.priority - b.priority;        // then higher priority (lower idx)
+    });
+    var chosen = [], lastEnd = -1;
+    for (var i = 0; i < matches.length; i++) {
+      if (matches[i].start >= lastEnd) { chosen.push(matches[i]); lastEnd = matches[i].end; }
+    }
+    return chosen;
+  }
+
+  function redact(text, opts) {
+    opts = opts || {};
+    var src = String(text == null ? "" : text);
+    var chosen = resolveOverlaps(collectMatches(src, opts.names));
+
+    var counters = {};     // token prefix -> next number
+    var valueToken = {};   // "TYPE|value" -> token (stability)
+    var map = {};          // token -> original value
+    var entities = [];
+
+    // assign tokens in reading order
+    var ordered = chosen.slice().sort(function (a, b) { return a.start - b.start; });
+    ordered.forEach(function (mm) {
+      var key = mm.token + "|" + mm.value;
+      var tok = valueToken[key];
+      if (!tok) {
+        counters[mm.token] = (counters[mm.token] || 0) + 1;
+        tok = "[" + mm.token + "_" + counters[mm.token] + "]";
+        valueToken[key] = tok;
+        map[tok] = mm.value;
+        entities.push({ type: mm.type, token: tok, value: mm.value });
+      }
+      mm.assigned = tok;
+    });
+
+    // rebuild string with replacements (left to right)
+    var out = "", cursor = 0;
+    ordered.forEach(function (mm) {
+      out += src.slice(cursor, mm.start) + mm.assigned;
+      cursor = mm.end;
+    });
+    out += src.slice(cursor);
+
+    return { masked: out, map: map, entities: entities, count: entities.length };
+  }
+
+  // swap real values back into the model's response
+  function rehydrate(text, map) {
+    var out = String(text == null ? "" : text);
+    // replace longer tokens first so [NAME_10] isn't clobbered by [NAME_1]
+    Object.keys(map || {}).sort(function (a, b) { return b.length - a.length; }).forEach(function (tok) {
+      out = out.split(tok).join(map[tok]);
+    });
+    return out;
+  }
+
+  var api = {
+    redact: redact,
+    rehydrate: rehydrate,
+    luhnValid: luhnValid,
+    _detectors: DETECTORS
+  };
+
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.Cloak = api;
+})(typeof window !== "undefined" ? window : globalThis);
+
+</script>
+<script>
+  var CASES = [
+    { label: "PI intake call transcript", text:
+"Intake call — claimant: Maria Lopez, DOB 03/14/1979, SSN 123-45-6789. Phone (415) 555-0132, email maria.lopez@gmail.com. She was rear-ended on I-80; treated at St. Mary's, MRN: 0092841. Auto insurer claim #AZ-55210. Wants to know next steps." },
+    { label: "Medical record summary", text:
+"Summarize for the attorney: Patient Robert Chen, DOB 11/02/1965, MRN 4471290, seen 2026-07-15 by Dr. Alan Grant for lumbar strain. Contact robert.chen@mail.com, 212-555-0177." },
+    { label: "Billing / lien note", text:
+"Provider lien for patient: Aisha Khan. Card on file 4242 4242 4242 4242, billed $1,240 on 08/01/2026. Send statement to aisha.k@example.org." },
+    { label: "Clean clinical note (no PII)", text:
+"The patient reports reduced pain and improved range of motion. Continue physical therapy twice weekly and reassess in two weeks." }
+  ];
+
+  function chip(item){
+    var b=document.createElement('button'); b.className='chip'; b.textContent=item.label;
+    b.onclick=function(){ document.getElementById('input').value=item.text; runCloak(); window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'}); };
+    document.getElementById('chips').appendChild(b);
+  }
+  CASES.forEach(chip);
+  document.getElementById('input').value = CASES[0].text;
+
+  function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+
+  function runCloak(){
+    var text=document.getElementById('input').value;
+    var r=Cloak.redact(text);
+    document.getElementById('out').style.display='block';
+
+    document.getElementById('banner').textContent = r.count
+      ? '🛡  ' + r.count + ' identifier' + (r.count>1?'s':'') + ' redacted before the prompt leaves your infrastructure.'
+      : '✓ No PII/PHI detected — nothing needed redacting.';
+
+    // masked, with tokens highlighted
+    var maskedHtml = esc(r.masked).replace(/\[([A-Z_]+_\d+)\]/g, '<span class="tok">[$1]</span>');
+    document.getElementById('masked').innerHTML = maskedHtml || '<span class="none">(empty)</span>';
+
+    // map table
+    var mb=document.getElementById('mapBox');
+    if(!r.entities.length){ mb.innerHTML='<div class="none">Nothing to map.</div>'; }
+    else {
+      var rows = r.entities.map(function(e){
+        return '<tr><td class="tok2">'+esc(e.token)+'</td><td><span class="ty">'+esc(e.type)+'</span></td><td class="val">'+esc(e.value)+'</td></tr>';
+      }).join('');
+      mb.innerHTML='<table><thead><tr><th>Token</th><th>Type</th><th>Real value</th></tr></thead><tbody>'+rows+'</tbody></table>';
+    }
+
+    // round-trip demo on a simulated model reply built from the tokens
+    var round=document.getElementById('round');
+    if(!r.entities.length){ round.innerHTML='<span class="none">No tokens — the model would receive and return the text unchanged.</span>'; return; }
+    var firstName = r.entities.find(function(e){return e.type==='PERSON_NAME';});
+    var reply = firstName
+      ? "Thanks — I've logged the next steps for " + firstName.token + " and flagged the claim for review."
+      : "Understood — I've recorded the details from " + r.entities[0].token + " and flagged this for review.";
+    var restored = Cloak.rehydrate(reply, r.map);
+    round.innerHTML =
+      '<div style="margin-bottom:6px"><b>Model reply (tokens):</b> '+esc(reply).replace(/\[([A-Z_]+_\d+)\]/g,'<span class="tok">[$1]</span>')+'</div>'+
+      '<div><b>After rehydrate:</b> <span class="ok">'+esc(restored)+'</span></div>';
+  }
+  runCloak();
+</script>
+</body>
+</html>
